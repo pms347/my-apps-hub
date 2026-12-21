@@ -1205,7 +1205,7 @@ async function doAuth(){
   catch(ex){err.textContent=ex.message.replace('Firebase: ','').replace(/\(auth[^)]*\)/,'').trim();}
   finally{btn.textContent=aMode==='login'?'Sign In':'Create Account';btn.disabled=false;}
 }
-async function doGoogle(){const p=new firebase.auth.GoogleAuthProvider();try{const C=window.Capacitor,FA=C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.FirebaseAuthentication;if(FA){const r=await FA.signInWithGoogle();const t=r&&r.credential&&r.credential.idToken;if(!t)throw new Error('Google sign-in failed');await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(t));return;}await auth.signInWithPopup(p);}catch(ex){if(ex.code==='auth/popup-blocked')auth.signInWithRedirect(p);else if(ex.code!=='auth/popup-closed-by-user')document.getElementById('aerr').textContent=ex.message;}}
+async function doGoogle(){const p=new firebase.auth.GoogleAuthProvider();try{const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()){const FA=(C.Plugins&&C.Plugins.FirebaseAuthentication)||(C.registerPlugin&&C.registerPlugin('FirebaseAuthentication'));const r=await FA.signInWithGoogle();const t=r&&r.credential&&r.credential.idToken;if(!t)throw new Error('Google sign-in failed');await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(t));return;}await auth.signInWithPopup(p);}catch(ex){if(ex.code==='auth/popup-blocked')auth.signInWithRedirect(p);else if(ex.code!=='auth/popup-closed-by-user')document.getElementById('aerr').textContent=ex.message;}}
 async function doSO(){if(!confirm('Sign out?'))return;await auth.signOut();}
 auth.onAuthStateChanged(async u=>{
   if(u){user=u;try{await u.reload();user=auth.currentUser;}catch(e){}
