@@ -1,11 +1,11 @@
 // My Apps Hub — Service Worker v5
 // Features: cache-first shell, network-only auth/firebase,
 // Background Sync for offline writes, Push Notifications
-const CACHE_VERSION = 'hub-v9';
+const CACHE_VERSION = 'hub-v10';
 const SHELL_CACHE = `shell-${CACHE_VERSION}`;
 
 const SHELL_ASSETS = [
-  './', './index.html', './manifest.json',
+  './', './index.html', './manifest.json', './native-bridge.js',
   './icons/icon-72.png', './icons/icon-96.png', './icons/icon-128.png',
   './icons/icon-144.png', './icons/icon-152.png', './icons/icon-192.png',
   './icons/icon-384.png', './icons/icon-512.png'
