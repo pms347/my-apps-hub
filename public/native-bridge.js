@@ -4,6 +4,7 @@
   if (!(C && C.isNativePlatform && C.isNativePlatform())) return;
   var NP = (C.Plugins && C.Plugins.HabitNative) || (C.registerPlugin && C.registerPlugin('HabitNative'));
   if (!NP) return;
+  window.__hubNP = NP; // the Habit & Walk frame must call native through THIS (main frame) object so replies come back
   function say(m, t) { try { toast(m, t || 'ok'); } catch (e) {} }
 
   // ---- 1. Downloads: save blob/data files to the phone's Downloads folder ----
