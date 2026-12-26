@@ -52,7 +52,7 @@ nav button.on{color:var(--accent)}nav span{display:block;font-size:20px}
 const $=s=>document.querySelector(s);
 let S={habits:[],steps:{},checks:{}},tab='today';
 
-const save=()=>{if(U){clearTimeout(saveT);saveT=setTimeout(push,1200)}if(typeof NP!=='undefined'&&NP)setTimeout(pushW,200)};
+const save=()=>{if(U){needPush=true;if(ready){clearTimeout(saveT);saveT=setTimeout(push,1200)}}if(typeof NP!=='undefined'&&NP)setTimeout(pushW,200)};
 const K=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const today=()=>K(new Date());
 const week=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return[...Array(7)].map((_,i)=>{const x=new Date(d);x.setDate(d.getDate()+i);return K(x)})};
@@ -99,7 +99,7 @@ function render(){
   h=`<h1>Walk Fit 👟</h1><div class="sub">Your activity this week</div>${actCard()}<div class="card hero">${ring(v,g,'of '+fmt(g)+' steps')}<div class="row" style="justify-content:center;margin-top:8px;gap:28px"><div><b>${(v*0.00075).toFixed(2)}</b><div style="font-size:12px;opacity:.85">km</div></div><div><b>${Math.round(v*0.04)}</b><div style="font-size:12px;opacity:.85">kcal</div></div><div><b>${Math.round(v/110)}</b><div style="font-size:12px;opacity:.85">min</div></div></div></div>`+logCard()+
   `<div class="card"><b>This week</b><div class="chart" style="margin-top:12px">${w.map((d,i)=>`<div><b style="height:${steps(d)/mx*90}px"></b>${'MTWTFSS'[i]}</div>`).join('')}</div><div class="muted" style="margin-top:8px">Total: ${fmt(w.reduce((a,d)=>a+steps(d),0))} steps</div></div>${actHist()}`;
  }else{
-  if(tab==='stats')h=statsView();else if(tab==='focus')h=focusView();else h=`<h1>My habits 📋</h1><div class="sub">All habit events and their rules</div>`+(S.habits.length?S.habits.map(x=>`<div class="card"><div class="row"><div style="font-size:28px">${x.icon}</div><div class="grow"><b>${x.name}</b><div class="muted">${x.start} → ${x.end}</div></div><button class="alt sm" onclick="del('${x.id}')">Delete</button></div><span class="pill">${ruleText(x)}</span><span class="pill">${daysLeft(x)} days left</span></div>`).join(''):`<div class="card muted">Nothing here yet. Tap +.</div>`)+remCard();
+  if(tab==='stats')h=statsView();else if(tab==='focus')h=focusView();else h=`<h1>My habits 📋</h1><div class="sub">All habit events and their rules</div>`+(S.habits.length?S.habits.map(x=>`<div class="card"><div class="row"><div style="font-size:28px">${x.icon}</div><div class="grow"><b>${x.name}</b><div class="muted">${x.start} → ${x.end}</div></div><button class="alt sm" onclick="del('${x.id}')">Delete</button></div><span class="pill">${ruleText(x)}</span><span class="pill">${daysLeft(x)} days left</span></div>`).join(''):`<div class="card muted">Nothing here yet. Tap +.</div>`)+sleepCard()+remCard();
  }
  $('#app').innerHTML=h;aUpd();remStatus();
 }
@@ -124,7 +124,9 @@ function tmSet(m){T.total=T.left=m*60;T.run=false;upd()}
 setInterval(()=>{if(T.run){T.left=Math.max(0,Math.round((T.end-Date.now())/1000));if(T.left<=0){T.run=false;try{navigator.vibrate(600)}catch(e){}}upd()}},500);
 const PW=(window.parent&&window.parent!==window)?window.parent:null;const NP=(PW&&PW.__hubNP)||((()=>{const C=(PW&&PW.Capacitor)||window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()?((C.Plugins&&C.Plugins.HabitNative)||C.registerPlugin('HabitNative')):null})());
 function pushW(){if(!NP)return;try{NP.updateWidget({steps:steps(today()),goal:goal(),text:active().map(h=>{const s=status(h);return h.icon+' '+h.name+' '+s.done+'/'+s.total}).join('\n')}).catch(()=>{})}catch(e){}}
-async function sync(){if(!NP)return;try{const r=await NP.getSteps();if(r&&r.steps>steps(today())){S.steps[today()]=r.steps;save();}pushW();const a=document.activeElement;if((tab==='today'||tab==='walk')&&!(a&&a.tagName==='INPUT'))render()}catch(e){}}
+async function sync(){if(!NP)return;try{const r=await NP.getSteps();const d=today(),sens=(r&&r.steps)||0;S.sensNow=sens;S.man=S.man||{};S.sensd=S.sensd||{};
+ if(ready){if(S.man[d]==null)S.man[d]=Math.max(0,(S.steps[d]||0)-sens);S.sensd[d]=sens;const tot=Math.max(0,sens+S.man[d]);if(tot!==(S.steps[d]||0)){S.steps[d]=tot;save()}}
+ pushW();const a=document.activeElement;if((tab==='today'||tab==='walk')&&!(a&&a.tagName==='INPUT'))render()}catch(e){}}
 if(NP){NP.start().catch(()=>{}).then(()=>remPush());setInterval(sync,30000);setTimeout(sync,800)}
 let A=null;
 const AT={walk:['🚶','Walk',3.5],run:['🏃','Run',9],cycle:['🚴','Cycle',7],hike:['🥾','Hike',6]};
@@ -162,14 +164,23 @@ function rem(){return S.rem&&S.rem.slots?S.rem:{slots:SLOTS.map(x=>({h:x[1],m:x[
 function remCard(){const r=rem();return`<div class="card"><b>\u23f0 Alarms &amp; reminders</b><div class="muted" style="margin:6px 0 4px">${NP?'Each one rings like an alarm. Change the time or switch it off.':'Alarms ring only in the Android app.'}</div>${NP?'<div class="muted" id="remStat" style="margin:6px 0"></div><div class="muted" id="remLog" style="font-size:11px;white-space:pre-wrap;margin-bottom:6px"></div><div class="row" style="margin-bottom:6px"><button class="alt sm grow" onclick="remTest(0)">Test alarm now</button><button class="alt sm grow" onclick="remTest(60)">Test in 1 minute</button></div><div class="row" style="margin-bottom:6px"><button class="alt sm grow" onclick="remClock()">Also add to phone Clock app</button></div>':''}${SLOTS.map((x,i)=>`<div class="row" style="margin-top:10px"><div class="grow"><b>${x[0]}</b></div><input type="time" style="width:112px" value="${p2(r.slots[i].h)}:${p2(r.slots[i].m)}" onchange="remTime(${i},this.value)"><button class="sm ${r.slots[i].on?'':'alt'}" onclick="remTog(${i})">${r.slots[i].on?'On':'Off'}</button></div>`).join('')}</div>`}
 function remTime(i,v){if(!v)return;S.rem=rem();S.rem.slots[i].h=+v.slice(0,2);S.rem.slots[i].m=+v.slice(3,5);save();remPush()}
 function remTog(i){S.rem=rem();S.rem.slots[i].on=!S.rem.slots[i].on;save();remPush();render()}
-function remPush(){if(!NP)return;try{NP.setReminders({slots:rem().slots}).then(()=>remStatus()).catch(e=>{const x=$('#remStat');if(x)x.textContent='Could not set alarms: '+(e&&e.message||e)})}catch(e){}}
+const SLP0={on:true,sh:22,sm:30,eh:6,em:30,every:15};
+function slp(){return Object.assign({},SLP0,S.sleep||{})}
+function sleepSave(o){S.sleep=Object.assign(slp(),o);save();sleepPush();render()}
+function sleepPush(){if(!NP)return;try{Promise.resolve(NP.setSleepGuard(slp())).then(()=>remStatus()).catch(()=>{})}catch(e){}}
+function sleepTime(w,v){if(!v)return;const h=+v.slice(0,2),m=+v.slice(3,5);sleepSave(w==='s'?{sh:h,sm:m}:{eh:h,em:m})}
+function sleepTest(){if(!NP)return;try{Promise.resolve(NP.testSleep()).then(()=>remSay('Sleep alarm started.')).catch(e=>remSay('Failed: '+(e&&e.message||e)+' - '+OLDAPP))}catch(e){remSay(OLDAPP)}}
+function sleepCard(){const s=slp();return`<div class="card"><b>\u{1F319} Sleep guard</b><div class="muted" style="margin:6px 0 4px">${NP?'If your phone is still awake after bedtime, an alarm rings every few minutes until you put it down.':'Sleep guard works in the Android app.'}</div><div class="row" style="margin-top:10px"><div class="grow"><b>Guard my sleep</b></div><button class="sm ${s.on?'':'alt'}" onclick="sleepSave({on:${!s.on}})">${s.on?'On':'Off'}</button></div><div class="row" style="margin-top:10px"><div class="grow muted">Bedtime</div><input type="time" style="width:112px" value="${p2(s.sh)}:${p2(s.sm)}" onchange="sleepTime('s',this.value)"></div><div class="row" style="margin-top:10px"><div class="grow muted">Wake-up</div><input type="time" style="width:112px" value="${p2(s.eh)}:${p2(s.em)}" onchange="sleepTime('e',this.value)"></div><div class="row" style="margin-top:10px"><div class="grow muted">Ring every</div><select style="width:112px" onchange="sleepSave({every:+this.value})">${[5,10,15,20,30].map(n=>`<option value="${n}"${n===s.every?' selected':''}>${n} min</option>`).join('')}</select></div>${NP?'<div class="muted" id="sgStat" style="margin-top:10px"></div><button class="alt sm" style="margin-top:8px" onclick="sleepTest()">Test sleep alarm now</button>':''}</div>`}
+function remPush(){if(!NP)return;sleepPush();try{NP.setReminders({slots:rem().slots}).then(()=>remStatus()).catch(e=>{const x=$('#remStat');if(x)x.textContent='Could not set alarms: '+(e&&e.message||e)})}catch(e){}}
 function remSay(t){const x=$('#remStat');if(x)x.textContent=t}
 const OLDAPP='Your installed app is older than this page. Install the newest APK from GitHub (Actions > Artifacts).';
 function remTest(s){if(!NP)return;remSay('Sending test...');try{Promise.resolve(NP.testAlarm({delay:s})).then(()=>{remSay(s?'Test alarm set for 1 minute from now. Lock your phone and wait.':'Test alarm started. You should hear it now.');setTimeout(remStatus,s?61000:2500);if(s)setTimeout(remStatus,64000)}).catch(e=>remSay('Test failed: '+(e&&e.message||e)+' - '+OLDAPP))}catch(e){remSay(OLDAPP)}}
 function remClock(){if(!NP)return;const n=rem().slots.filter(x=>x.on).length;if(!confirm('Add '+n+' daily alarms to your phone Clock app?'))return;remSay('Adding...');try{Promise.resolve(NP.addToClock({slots:rem().slots})).then(r=>remSay('Added '+(r&&r.added)+' alarms to your Clock app. You can delete them there any time.')).catch(e=>remSay('Could not add: '+(e&&e.message||e)+' - '+OLDAPP))}catch(e){remSay(OLDAPP)}}
-async function remStatus(){const e=$('#remStat');if(!e||!NP)return;e.textContent='Checking...';const to=setTimeout(()=>{if(e.textContent==='Checking...')e.textContent='No answer from the Android app. '+OLDAPP},4000);try{const r=await NP.alarmStatus();clearTimeout(to);const lg=$('#remLog');if(lg)lg.textContent=r.log?('Recent alarm events:\n'+r.log):'No alarm events yet.';const t=r.next?new Date(r.next).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'none';e.textContent='App v'+(r.ver||1)+' \u00b7 armed '+r.armed+'/10 \u00b7 next '+t+' \u00b7 notifications '+(r.notif?'ok':'OFF')+' \u00b7 full-screen '+(r.fsi?'ok':'OFF')+' \u00b7 battery '+(r.batt?'ok':'restricted')}catch(x){e.textContent='Alarm status error: '+(x&&x.message||x)+' - '+OLDAPP}}
-function setSteps(){const v=parseInt($('#st').value);if(!isNaN(v)&&v>=0){S.steps[today()]=v;save();render()}}
-function addSteps(n){S.steps[today()]=steps(today())+n;save();render()}
+async function remStatus(){const e=$('#remStat');if(!e||!NP)return;e.textContent='Checking...';const to=setTimeout(()=>{if(e.textContent==='Checking...')e.textContent='No answer from the Android app. '+OLDAPP},4000);try{const r=await NP.alarmStatus();clearTimeout(to);const lg=$('#remLog');if(lg)lg.textContent=r.log?('Recent alarm events:\n'+r.log):'No alarm events yet.';const sg=$('#sgStat');if(sg)sg.textContent=r.sg||'';const t=r.next?new Date(r.next).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'none';e.textContent='App v'+(r.ver||1)+' \u00b7 armed '+r.armed+'/10 \u00b7 next '+t+' \u00b7 notifications '+(r.notif?'ok':'OFF')+' \u00b7 full-screen '+(r.fsi?'ok':'OFF')+' \u00b7 battery '+(r.batt?'ok':'restricted')}catch(x){e.textContent='Alarm status error: '+(x&&x.message||x)+' - '+OLDAPP}}
+function recalc(d){if((S.sensd&&S.sensd[d]!=null)||(S.man&&S.man[d]!=null))S.steps[d]=Math.max(0,((S.sensd||{})[d]||0)+((S.man||{})[d]||0))}
+function initMan(d){S.man=S.man||{};S.sensd=S.sensd||{};if(S.man[d]==null)S.man[d]=Math.max(0,(S.steps[d]||0)-(S.sensd[d]||0))}
+function setSteps(){const v=parseInt($('#st').value);if(isNaN(v)||v<0)return;const d=today();initMan(d);S.man[d]=v-(S.sensd[d]||0);recalc(d);save();render()}
+function addSteps(n){const d=today();initMan(d);S.man[d]+=n;recalc(d);save();render()}
 function tog(id){S.checks[id]=S.checks[id]||{};S.checks[id][today()]=!S.checks[id][today()];save();render()}
 function del(id){if(document.getElementById('cf'+id)){S.habits=S.habits.filter(x=>x.id!==id);save();render();return}
  const b=event.target;b.id='cf'+id;b.textContent='Tap again';setTimeout(()=>{b.id='';b.textContent='Delete'},2500)}
@@ -200,16 +211,16 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.
 const FC={apiKey:"AIzaSyAyhylRj-T56Bf3tbbpHdNjPktlqoh7cBY",authDomain:"my-apps-dashboard-a2fbe.firebaseapp.com",projectId:"my-apps-dashboard-a2fbe",storageBucket:"my-apps-dashboard-a2fbe.firebasestorage.app",messagingSenderId:"164745687990",appId:"1:164745687990:web:731d6cfccd3e4048330717"};
 firebase.initializeApp(FC);const auth=firebase.auth(),db=firebase.firestore();
 try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
-let U=null,hwRef=null,saveT=null,unsub=[];
+let U=null,hwRef=null,saveT=null,unsub=[],ready=false,needPush=false;
 function th(){let l=false;try{l=parent.document.body.classList.contains('light')}catch(e){}document.documentElement.setAttribute('data-theme',l?'light':'dark')}
 th();setInterval(th,1500);
 function softRender(){const a=document.activeElement;if(!A&&!(a&&a.tagName==='INPUT'))render()}
-function push(){if(!hwRef)return;hwRef.set({habits:S.habits||[],steps:S.steps||{},checks:S.checks||{},rem:S.rem||{},upd:Date.now()},{merge:true}).catch(()=>{})}
+function push(){if(!hwRef)return;needPush=false;hwRef.set({habits:S.habits||[],steps:S.steps||{},checks:S.checks||{},rem:S.rem||{},man:S.man||{},sens:S.sensd||{},sleep:S.sleep||{},upd:Date.now()},{merge:true}).catch(()=>{})}
 function saveAct(r){if(U){const o=Object.assign({},r,{pts:(r.pts||[]).reduce((a,x)=>a.concat(x),[])});db.collection('users').doc(U.uid).collection('hw_acts').doc(r.id).set(o).catch(()=>{})}return r}
-auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];U=u;
+auth.onAuthStateChanged(u=>{unsub.forEach(f=>f());unsub=[];U=u;ready=false;needPush=false;setTimeout(()=>{ready=true;if(needPush)push();sync()},6000);
  if(!u){hwRef=null;$('#app').innerHTML='<div class="card muted" style="margin-top:40px">Please sign in to My Apps Hub to use Habit &amp; Walk.</div>';return}
  S={habits:[],steps:{},checks:{},acts:[]};const base=db.collection('users').doc(u.uid);hwRef=base.collection('hw').doc('main');
- unsub.push(hwRef.onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;const d=sn.data();if(!d){if(!sn.metadata.fromCache){push();render()}return}S.habits=d.habits||[];const m=Object.assign({},d.steps||{});for(const k in S.steps)if((S.steps[k]||0)>(m[k]||0))m[k]=S.steps[k];S.steps=m;S.checks=d.checks||{};if(d.rem&&d.rem.slots)S.rem=d.rem;softRender();remPush()},()=>{}));
+ unsub.push(hwRef.onSnapshot(sn=>{if(sn.metadata.hasPendingWrites)return;const d=sn.data();if(!d){if(!sn.metadata.fromCache){ready=true;push();sync();render()}return}S.habits=d.habits||[];const m=Object.assign({},d.steps||{});for(const k in S.steps)if((S.steps[k]||0)>(m[k]||0))m[k]=S.steps[k];S.steps=m;S.checks=d.checks||{};S.man=Object.assign({},d.man||{});S.sensd=Object.assign({},d.sens||{});if(NP&&S.sensNow!=null)S.sensd[today()]=S.sensNow;Object.keys(Object.assign({},S.man,S.sensd)).forEach(recalc);if(d.rem&&d.rem.slots)S.rem=d.rem;if(d.sleep&&d.sleep.every)S.sleep=d.sleep;ready=true;if(needPush)push();sync();softRender();remPush()},()=>{}));
  unsub.push(base.collection('hw_acts').orderBy('ts','desc').limit(100).onSnapshot(sn=>{S.acts=sn.docs.map(d=>{const x=d.data(),f=x.pts||[],p=[];for(let i=0;i+1<f.length;i+=2)p.push([f[i],f[i+1]]);return Object.assign({},x,{pts:p})});softRender()},()=>{}));
 });
 render();
