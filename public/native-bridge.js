@@ -82,5 +82,46 @@
     } catch (e) { say('Notification error: ' + (e && e.message || e), 'err'); }
   };
   setTimeout(function () { NP.requestNotifPerm().catch(function () {}); syncCal(); }, 3000);
-  window.__nativeBridge = { saveHref: saveHref, syncCal: syncCal };
+
+  // ---- 4. Home-screen widgets: send a small summary of the hub's data to the phone ----
+  function sum(a, k) { return (a || []).reduce(function (t, x) { return t + (Number(x[k]) || 0); }, 0); }
+  function dueLabel(x, t) {
+    if (!x || !x.dueDate) return '';
+    if (x.dueDate < t) return 'Overdue \u00b7 ' + (typeof fmtD === 'function' ? fmtD(x.dueDate) : x.dueDate);
+    if (x.dueDate === t) return 'Today';
+    if (typeof addDays === 'function' && x.dueDate === addDays(t, 1)) return 'Tomorrow';
+    return typeof fmtD === 'function' ? fmtD(x.dueDate) : x.dueDate;
+  }
+  function snapshot() {
+    var s = { upd: Date.now() }, t = (typeof td === 'function') ? td() : new Date().toISOString().slice(0, 10), mo = t.slice(0, 7);
+    try {
+      if (typeof tHabits !== 'undefined' && typeof tLogs !== 'undefined') {
+        s.habits = { total: tHabits.length, done: tHabits.filter(function (h) { return tLogs.some(function (l) { return l.taskId === h.id && l.date === t && l.status === 'done'; }); }).length };
+      }
+      if (typeof tOT !== 'undefined') {
+        var pend = tOT.filter(function (x) { return x.status !== 'done'; }).sort(function (a, b) { return (a.dueDate || '9999').localeCompare(b.dueDate || '9999'); }), f = pend[0];
+        s.task = { title: f ? f.name : '', dueLabel: dueLabel(f, t), overdue: !!(f && f.dueDate && f.dueDate < t), open: pend.length };
+      }
+      if (typeof moodLogs !== 'undefined' && moodLogs.length) {
+        var last = moodLogs.filter(function (l) { return l.date === t; })[0] || moodLogs[0], sc = Number(last.mood) || 0;
+        s.mood = { score: sc, emoji: (typeof MOOD_E !== 'undefined' && MOOD_E[sc - 1]) || '', label: (typeof MOOD_L !== 'undefined' && MOOD_L[sc - 1]) || '', today: last.date === t,
+          week: moodLogs.slice(0, 7).reverse().map(function (l) { return Number(l.mood) || 0; }) };
+      }
+      var fin = {};
+      if (typeof eExp !== 'undefined') { var mm = eExp.filter(function (e) { return (e.date || '').indexOf(mo) === 0; }); fin.month = sum(mm, 'amt'); fin.today = sum(mm.filter(function (e) { return e.date === t; }), 'amt'); }
+      if (typeof bTx !== 'undefined') { var bm = bTx.filter(function (e) { return (e.date || '').indexOf(mo) === 0; }); fin.income = sum(bm.filter(function (e) { return e.bType === 'income'; }), 'amt'); fin.expense = sum(bm.filter(function (e) { return e.bType === 'expense'; }), 'amt'); }
+      if (typeof savingsGoals !== 'undefined' && savingsGoals.length) {
+        var gl = savingsGoals.filter(function (g) { return Number(g.target) > 0 && Number(g.saved) < Number(g.target); })[0] || savingsGoals[0];
+        fin.goal = { name: gl.name, pct: Math.min(100, Math.round(100 * (Number(gl.saved) || 0) / (Number(gl.target) || 1))) };
+      }
+      if (Object.keys(fin).length) s.fin = fin;
+    } catch (e) {}
+    return s;
+  }
+  function pushWidgets() { try { NP.setWidgetData({ json: JSON.stringify(snapshot()) }).catch(function () {}); } catch (e) {} }
+  setTimeout(pushWidgets, 4000); setInterval(pushWidgets, 30000);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) pushWidgets(); });
+  // widgets open the matching hub app
+  window.__openApp = function (id) { try { if (typeof uid === 'function' && uid() && typeof switchApp === 'function') { switchApp(id); return true; } } catch (e) {} return false; };
+  window.__nativeBridge = { saveHref: saveHref, syncCal: syncCal, snapshot: snapshot, pushWidgets: pushWidgets };
 })();
