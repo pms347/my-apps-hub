@@ -122,6 +122,6 @@
   setTimeout(pushWidgets, 4000); setInterval(pushWidgets, 30000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) pushWidgets(); });
   // widgets open the matching hub app
-  window.__openApp = function (id) { try { if (typeof uid === 'function' && uid() && typeof switchApp === 'function') { switchApp(id); return true; } } catch (e) {} return false; };
+  window.__openApp = function (id) { try { if (typeof uid === 'function' && uid() && typeof switchApp === 'function') { var parts = String(id).split(':'); switchApp(parts[0]); if (parts[1]) { window.__pendingGo = parts[1]; var f = document.getElementById('hwFrame'); if (f && f.contentWindow) { try { f.contentWindow.postMessage({ go: parts[1] }, location.origin); } catch (e) {} } } return true; } } catch (e) {} return false; };
   window.__nativeBridge = { saveHref: saveHref, syncCal: syncCal, snapshot: snapshot, pushWidgets: pushWidgets };
 })();
